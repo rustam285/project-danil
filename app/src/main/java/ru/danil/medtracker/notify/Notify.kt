@@ -159,7 +159,7 @@ object DailyCheck {
         return withContext(Dispatchers.Default) {
             DailyEvents.compute(
                 patients = repo.patientDao.all(),
-                prescriptions = repo.prescriptionDao.allActive(),
+                prescriptions = repo.prescriptionDao.all(), // все, с архивными: по рецепту проверяется резервность назначения
                 drugs = repo.drugDao.all(),
                 norms = repo.normDao.all(),
                 issues = repo.issueDao.all(),
@@ -247,12 +247,14 @@ object AnalysisCheck {
         today: LocalDate = Dates.today(),
     ): List<AnalysisReminder> {
         val repo = container.repo
+        val settings = container.settings.current()
         return withContext(Dispatchers.Default) {
             AnalysisReminders.compute(
                 patients = repo.patientDao.all(),
                 types = repo.analysisTypeDao.all(),
                 records = repo.analysisRecordDao.all(),
                 today = today,
+                lastNoDataReminderDay = container.settings.analysisNoDataReminded(settings),
             )
         }
     }

@@ -60,7 +60,6 @@ import ru.danil.medtracker.ui.DatePickerField
 import ru.danil.medtracker.ui.appViewModel
 import ru.danil.medtracker.util.Dates
 import java.io.File
-import java.time.LocalDate
 
 class RxEditViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.repo
@@ -364,7 +363,7 @@ fun RxEditScreen(
                     selected = rx.validUntil != null,
                     onClick = {
                         rx = if (rx.validUntil == null) {
-                            rx.copy(validUntil = Dates.toEpochDay(LocalDate.now().plusDays(30)), validDays = null)
+                            rx.copy(validUntil = Dates.toEpochDay(Dates.today().plusDays(30)), validDays = null)
                         } else {
                             rx.copy(validUntil = null)
                         }
@@ -386,7 +385,7 @@ fun RxEditScreen(
                 FilterChip(selected = rx.status == "REDEEMED", onClick = { rx = rx.copy(status = "REDEEMED") }, label = { Text("отоварен") })
             }
             val until = ru.danil.medtracker.calc.CalcService.rxValidUntil(rx.issueDate, rx.validDays, rx.validUntil)
-            val expired = rx.status == "ISSUED" && until?.isBefore(LocalDate.now()) == true
+            val expired = rx.status == "ISSUED" && until?.isBefore(Dates.today()) == true
             Text(
                 when {
                     rx.status == "REDEEMED" -> "Статус: отоварен"
@@ -418,7 +417,7 @@ fun RxEditScreen(
 
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             // Ф1.5: будущая дата выдачи рецепта блокируется с объяснением
-            val issueInFuture = rx.issueDate?.let { Dates.fromEpochDay(it).isAfter(LocalDate.now()) } == true
+            val issueInFuture = rx.issueDate?.let { Dates.fromEpochDay(it).isAfter(Dates.today()) } == true
             if (issueInFuture) {
                 Text(
                     "Дата выдачи рецепта не может быть в будущем",

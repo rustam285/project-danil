@@ -53,8 +53,24 @@ class QuickIssueTest {
 
     @Test
     fun everyXDays_norm_perMonthCeil() {
-        // 10 шт раз в 7 дней → 10*30/7 = 42,86 → 43
+        // 10 шт раз в 7 дней → 10*30/7 = 42,86 → 43 (ноябрь 2026 — 30 дней)
         assertEquals(43, QuickIssue.defaultPieces(listOf(norm("EVERY_X_DAYS", 10, everyX = 7)), today, null))
+    }
+
+    @Test
+    fun perDay_monthLength_28_30_31() {
+        // фактическая длина месяца даты выдачи: февраль 2027 — 28, ноябрь 2026 — 30, январь 2027 — 31
+        assertEquals(84, QuickIssue.defaultPieces(listOf(norm("PER_DAY", 3)), LocalDate.of(2027, 2, 10), null))
+        assertEquals(90, QuickIssue.defaultPieces(listOf(norm("PER_DAY", 3)), LocalDate.of(2026, 11, 10), null))
+        assertEquals(93, QuickIssue.defaultPieces(listOf(norm("PER_DAY", 3)), LocalDate.of(2027, 1, 10), null))
+    }
+
+    @Test
+    fun everyXDays_monthLength_28_30_31() {
+        // 10 шт раз в 7 дней: 28 дн → 280/7 = 40; 30 дн → 300/7 → 43; 31 дн → 310/7 → 45
+        assertEquals(40, QuickIssue.defaultPieces(listOf(norm("EVERY_X_DAYS", 10, everyX = 7)), LocalDate.of(2027, 2, 10), null))
+        assertEquals(43, QuickIssue.defaultPieces(listOf(norm("EVERY_X_DAYS", 10, everyX = 7)), LocalDate.of(2026, 11, 10), null))
+        assertEquals(45, QuickIssue.defaultPieces(listOf(norm("EVERY_X_DAYS", 10, everyX = 7)), LocalDate.of(2027, 1, 10), null))
     }
 
     @Test

@@ -142,7 +142,7 @@ fun DatePickerField(
         val state = androidx.compose.material3.rememberDatePickerState(
             initialSelectedDateMillis = value
                 ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
-                ?: LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+                ?: Dates.today().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
@@ -153,7 +153,7 @@ fun DatePickerField(
                         val picked = millis?.let {
                             Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
                         }
-                        onChange(picked ?: LocalDate.now())
+                        onChange(picked ?: Dates.today())
                         showPicker = false
                     },
                 ) { Text("Выбрать") }

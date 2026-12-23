@@ -11,8 +11,10 @@ import java.time.LocalDate
 
 /**
  * Построение вкладки «Срочное» (п. 5.2) — чистая функция над снимком БД.
- * Резервные назначения (isReserve, Ф2.3) исключаются полностью:
- * из списка закончившихся, из «В ожидании поступления» и из «осталось мало».
+ * [prescriptions] — все назначения, включая архивные: по ним определяется, резервной ли
+ * схеме принадлежит рецепт. Резервные назначения (isReserve, Ф2.3) исключаются полностью:
+ * из списка закончившихся, из «В ожидании поступления», из «осталось мало»,
+ * а также рецепты, привязанные к резервным назначениям (действующим и архивным).
  */
 data class UrgentState(
     val ended: List<UrgentItem> = emptyList(),
@@ -46,6 +48,9 @@ object UrgentList {
         val low = mutableListOf<UrgentItem>()
 
         for (p in prescriptions) {
+            // на вход можно передавать все назначения, включая архивные (они нужны для рецептов),
+            // поэтому действующие отбираем здесь
+            if (p.status != "ACTIVE") continue
             // резервные схемы скрыты из «Срочного» полностью (Ф2.3)
             if (p.isReserve) continue
             val patient = patientById[p.patientId] ?: continue // архивные пациенты не участвуют
@@ -70,6 +75,9 @@ object UrgentList {
 
         val rxItems = rxs.mapNotNull { rx ->
             val patient = patientById[rx.patientId] ?: return@mapNotNull null
+            // рецепты резервных схем скрыты из «Срочного» полностью (Ф2.3)
+            val isReserve = rx.prescriptionId?.let { prescriptionById[it]?.isReserve } == true
+            if (isReserve) return@mapNotNull null
             val until = CalcService.rxValidUntil(rx.issueDate, rx.validDays, rx.validUntil)
                 ?: return@mapNotNull null
             if (!until.isAfter(today.plusDays(rxThreshold.toLong()))) {

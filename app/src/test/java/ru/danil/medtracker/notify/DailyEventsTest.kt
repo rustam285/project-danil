@@ -153,4 +153,67 @@ class DailyEventsTest {
         )
         assertEquals(1, events.expiredRxCount)
     }
+
+    // ── rxBelow: рецепты на исходе ────────────────────────────────────────────
+
+    @Test
+    fun rxLow_reservePrescription_notMentioned() {
+        val events = DailyEvents.compute(
+            patients = listOf(patient()),
+            prescriptions = listOf(
+                Prescription(id = 1, patientId = 1, drugId = 1),
+                Prescription(id = 2, patientId = 1, drugId = 2, isReserve = true),
+            ),
+            drugs = listOf(drug(1, "Тест-препарат"), drug(2, "Резервный препарат")),
+            norms = emptyList(),
+            issues = emptyList(),
+            rxs = listOf(
+                rx(today.minusDays(1), prescriptionId = 1), // обычное — попадает
+                rx(today.minusDays(1), prescriptionId = 2), // резервное — не попадает (Ф2.5)
+            ),
+            settings = settings,
+            today = today,
+        )
+        assertEquals(1, events.rxBelow.size)
+        assertTrue(events.rxBelow.first().contains("Тест-препарат"))
+        assertTrue(events.rxBelow.none { it.contains("Резервный препарат") })
+    }
+
+    @Test
+    fun rxLow_drugNameInLine_whenPrescriptionKnown() {
+        val events = DailyEvents.compute(
+            patients = listOf(patient()),
+            prescriptions = listOf(Prescription(id = 1, patientId = 1, drugId = 1)),
+            drugs = listOf(drug(1, "Тест-препарат")),
+            norms = emptyList(),
+            issues = emptyList(),
+            rxs = listOf(
+                rx(today.minusDays(1), prescriptionId = 1), // с назначением — текст с препаратом
+                rx(today.minusDays(1)),                     // без назначения — как раньше
+            ),
+            settings = settings,
+            today = today,
+        )
+        assertEquals(2, events.rxBelow.size)
+        assertTrue(events.rxBelow.contains("Пора выписать новый рецепт: Иванов Иван Иванович — Тест-препарат"))
+        assertTrue(events.rxBelow.contains("Пора выписать новый рецепт: Иванов Иван Иванович"))
+    }
+
+    @Test
+    fun rxLow_archivedReservePrescription_notMentioned() {
+        // на вход переданы все назначения, включая архивные
+        val events = DailyEvents.compute(
+            patients = listOf(patient()),
+            prescriptions = listOf(
+                Prescription(id = 2, patientId = 1, drugId = 2, isReserve = true, status = "ARCHIVE"),
+            ),
+            drugs = listOf(drug(2, "Резервный препарат")),
+            norms = emptyList(),
+            issues = emptyList(),
+            rxs = listOf(rx(today.minusDays(1), prescriptionId = 2)),
+            settings = settings,
+            today = today,
+        )
+        assertTrue(events.rxBelow.isEmpty())
+    }
 }

@@ -73,6 +73,10 @@ interface PrescriptionDao {
     @Query("SELECT * FROM prescriptions")
     suspend fun all(): List<Prescription>
 
+    /** Все назначения, включая архивные: нужны там, где по рецепту проверяется резервность назначения (1.4.2). */
+    @Query("SELECT * FROM prescriptions")
+    fun observeAll(): Flow<List<Prescription>>
+
     @Query("SELECT * FROM prescriptions WHERE id = :id")
     suspend fun byId(id: Long): Prescription?
 
@@ -186,11 +190,12 @@ interface RxDao {
     suspend fun distinctDoctors(): List<String>
 
     /**
-     * Дубль-проверка по серии и номеру (Ф13.5): REPLACE нормализует только колонку,
-     * аргументы вызывающая сторона обязана нормализовать в Kotlin
+     * Дубль-проверка по серии и номеру (Ф13.5): колонка номера нормализуется так же,
+     * как Kotlin-аргумент — убираются пробелы, дефисы и табуляция; аргументы
+     * вызывающая сторона обязана нормализовать в Kotlin
      * (серия — trim, номер — без пробелов/дефисов, см. [ru.danil.medtracker.data.RxDupCheck]).
      */
-    @Query("SELECT * FROM rxs WHERE series = :s AND REPLACE(number, ' ', '') = :n")
+    @Query("SELECT * FROM rxs WHERE series = :s AND REPLACE(REPLACE(REPLACE(number, ' ', ''), '-', ''), CHAR(9), '') = :n")
     suspend fun bySeriesNumber(s: String, n: String): List<Rx>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -306,8 +311,18 @@ abstract class CoreDao {
         val now = System.currentTimeMillis()
         val prescriptions = prescriptionDao.all().filter { it.patientId == patientId }
         for (p in prescriptions) {
+            // выдачи и нормы назначения — с tombstones, иначе «воскреснут» при дельта-восстановлении (п. 9.8)
+            for (i in issueDao.forPrescription(p.id)) {
+                insertTombstoneRaw(Tombstone(entityType = "issue", entityId = i.id, deletedAt = now))
+            }
+            for (n in normDao.forPrescription(p.id)) {
+                insertTombstoneRaw(Tombstone(entityType = "norm", entityId = n.id, deletedAt = now))
+            }
             issueDao.deleteForPrescription(p.id)
             normDao.deleteForPrescription(p.id)
+            // само назначение удаляется вместе с пациентом: до 1.4.2 строка оставалась
+            // в базе сиротой (tombstone записывался, а назначение не удалялось)
+            prescriptionDao.delete(p.id)
             insertTombstoneRaw(Tombstone(entityType = "prescription", entityId = p.id, deletedAt = now))
         }
         val rxs = rxDao.all().filter { it.patientId == patientId }
@@ -332,10 +347,52 @@ abstract class CoreDao {
         prescriptionId: Long,
     ) {
         val now = System.currentTimeMillis()
+        // выдачи и нормы назначения — с tombstones, иначе «воскреснут» при дельта-восстановлении (п. 9.8)
+        for (i in issueDao.forPrescription(prescriptionId)) {
+            insertTombstoneRaw(Tombstone(entityType = "issue", entityId = i.id, deletedAt = now))
+        }
+        for (n in normDao.forPrescription(prescriptionId)) {
+            insertTombstoneRaw(Tombstone(entityType = "norm", entityId = n.id, deletedAt = now))
+        }
         issueDao.deleteForPrescription(prescriptionId)
         normDao.deleteForPrescription(prescriptionId)
         prescriptionDao.delete(prescriptionId)
         insertTombstoneRaw(Tombstone(entityType = "prescription", entityId = prescriptionId, deletedAt = now))
+    }
+
+    /** Удаление записи анализа — с tombstone для дельта-копий (§9.8). */
+    @Transaction
+    open suspend fun deleteAnalysisRecord(analysisRecordDao: AnalysisRecordDao, id: Long) {
+        insertTombstoneRaw(Tombstone(entityType = "analysis_record", entityId = id, deletedAt = System.currentTimeMillis()))
+        analysisRecordDao.delete(id)
+    }
+
+    /**
+     * Уборка назначений-сирот: до 1.4.2 удаление пациента не удаляло его назначения,
+     * и строки оставались в базе (и в полных копиях). Удаляются с tombstones, чтобы
+     * дельта-копия унесла и их. Вызывается при старте приложения.
+     */
+    @Transaction
+    open suspend fun deleteOrphanPrescriptions(
+        patientDao: PatientDao,
+        prescriptionDao: PrescriptionDao,
+        normDao: NormDao,
+        issueDao: IssueDao,
+    ) {
+        val now = System.currentTimeMillis()
+        val knownPatients = patientDao.all().map { it.id }.toSet()
+        for (p in prescriptionDao.all().filter { it.patientId !in knownPatients }) {
+            for (i in issueDao.forPrescription(p.id)) {
+                insertTombstoneRaw(Tombstone(entityType = "issue", entityId = i.id, deletedAt = now))
+            }
+            for (n in normDao.forPrescription(p.id)) {
+                insertTombstoneRaw(Tombstone(entityType = "norm", entityId = n.id, deletedAt = now))
+            }
+            issueDao.deleteForPrescription(p.id)
+            normDao.deleteForPrescription(p.id)
+            prescriptionDao.delete(p.id)
+            insertTombstoneRaw(Tombstone(entityType = "prescription", entityId = p.id, deletedAt = now))
+        }
     }
 
     /** Удаление вида анализа: записи каскадно, всё — с tombstones (Ф3.3, §9). */

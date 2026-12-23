@@ -129,7 +129,7 @@ class PrescriptionEditViewModel(private val container: AppContainer) : ViewModel
 }
 
 data class NormDraft(
-    var validFrom: LocalDate = LocalDate.now(),
+    var validFrom: LocalDate = Dates.today(),
     var kind: NormKind = NormKind.PER_DAY,
     var amount: Int? = null,
     var everyXDays: Int? = null,
@@ -255,7 +255,7 @@ fun PrescriptionEditScreen(
             }
 
             Text("Норма выдачи", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-            DatePickerField("Действует с", norm.validFrom, { norm = norm.copy(validFrom = it ?: LocalDate.now()) }, Modifier.fillMaxWidth())
+            DatePickerField("Действует с", norm.validFrom, { norm = norm.copy(validFrom = it ?: Dates.today()) }, Modifier.fillMaxWidth())
 
             Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = norm.kind == NormDraft.NormKind.PER_DAY, onClick = { norm = norm.copy(kind = NormDraft.NormKind.PER_DAY) }, label = { Text("шт/день") })

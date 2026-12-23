@@ -198,6 +198,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                             pieces = i.totalPieces,
                             packs = i.enteredPacks,
                             perPack = i.piecesPerPackAtIssue,
+                            extraPieces = i.enteredPieces,
                             isInitialBalance = i.isInitialBalance,
                         )
                     }
@@ -449,7 +450,7 @@ fun SettingsScreen() {
 
     // Выбор периода «с/по» для отчёта по выдачам (Ф9.1)
     if (showReportDialog) {
-        val today = java.time.LocalDate.now()
+        val today = Dates.today()
         var from by remember { mutableStateOf(today.withDayOfMonth(1)) }
         var to by remember { mutableStateOf(today) }
         val rangeOk = !to.isBefore(from)

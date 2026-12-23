@@ -13,7 +13,8 @@ import java.time.LocalDate
 
 /**
  * Чистая логика ежедневной сводки (п. 7.2–7.3) — без Android, покрыта юнит-тестами.
- * Резервные назначения (isReserve, Ф2.5) в сводку не попадают.
+ * Резервные назначения (isReserve, Ф2.5) в сводку не попадают —
+ * вместе с привязанными к ним рецептами.
  */
 object DailyEvents {
 
@@ -53,17 +54,24 @@ object DailyEvents {
             }
         }
         val rxThreshold = settings.rxThresholdDays
+        val prescriptionById = prescriptions.associateBy { it.id }
         val rxLow = rxs.filter { it.status == "ISSUED" }.mapNotNull { rx ->
             val patient = patientById[rx.patientId] ?: return@mapNotNull null
+            // рецепты резервных схем в сводку не попадают (Ф2.5)
+            val isReserve = rx.prescriptionId?.let { prescriptionById[it]?.isReserve } == true
+            if (isReserve) return@mapNotNull null
             val until = CalcService.rxValidUntil(rx.issueDate, rx.validDays, rx.validUntil)
                 ?: return@mapNotNull null
             if (!until.isAfter(today.plusDays(rxThreshold.toLong()))) {
-                "Пора выписать новый рецепт: ${patient.fio}"
+                val drug = rx.prescriptionId
+                    ?.let { prescriptionById[it] }
+                    ?.let { drugById[it.drugId] }
+                if (drug != null) "Пора выписать новый рецепт: ${patient.fio} — ${drug.name}"
+                else "Пора выписать новый рецепт: ${patient.fio}"
             } else null
         }
         // Просроченные рецепты (Ф12.1): strictly before today; резервные назначения
         // в подсчёт не входят (Ф12.2)
-        val prescriptionById = prescriptions.associateBy { it.id }
         val expiredRx = rxs.filter { it.status == "ISSUED" }.count { rx ->
             val until = CalcService.rxValidUntil(rx.issueDate, rx.validDays, rx.validUntil)
                 ?: return@count false

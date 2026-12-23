@@ -14,7 +14,7 @@ object RxDupCheck {
     /** Серия сравнивается как есть, без surrounding-пробелов. */
     fun normSeries(s: String): String = s.trim()
 
-    /** Номер — без пробелов и дефисов (REPLACE в SQL убирает только пробелы). */
+    /** Номер — без пробелов, дефисов и табуляций; запрос RxDao.bySeriesNumber так же нормализует колонку. */
     fun normNumber(n: String): String = n.replace(Regex("[\\s-]"), "").trim()
 
     /** Найденный дубль: рецепт + контекст для решения. */

@@ -5,7 +5,6 @@ import ru.danil.medtracker.calc.SupplyEngine
 import ru.danil.medtracker.data.PrescriptionView
 import ru.danil.medtracker.data.db.Patient
 import ru.danil.medtracker.util.Dates
-import java.time.LocalDate
 
 /**
  * «План диспансерного наблюдения» по пациенту (п. 8.2).
@@ -15,7 +14,7 @@ object PlanDnDoc {
 
     fun build(patient: Patient, views: List<PrescriptionView>): ByteArray {
         val b = DocxBuilder()
-        val today = LocalDate.now()
+        val today = Dates.today()
 
         b.para("ПЛАН ДИСПАНСЕРНОГО НАБЛЮДЕНИЯ", bold = true, align = "center", size = 28, after = 40)
         patient.diagnosis?.let { b.para("Диагноз: $it", align = "center", after = 200) } ?: b.empty()

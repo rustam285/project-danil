@@ -72,4 +72,18 @@ class IssuesReportDocTest {
         assertEquals("2 уп × 5 + 3 = 13 шт", Row(LocalDate.of(2026, 11, 1), "Т", "Т", 13, 2, 5).quantityText())
         assertEquals("30 шт (нач. остаток)", Row(LocalDate.of(2026, 11, 1), "Т", "Т", 30, 0, 1, isInitialBalance = true).quantityText())
     }
+
+    @Test
+    fun quantityText_extraPieces_enteredVsRemainder() {
+        // введённые штуки сверх упаковок: 2 уп × 5 + 7 = 17 шт
+        assertEquals(
+            "2 уп × 5 + 7 = 17 шт",
+            Row(date = LocalDate.of(2026, 11, 1), fio = "Т", drugName = "Т", pieces = 17, packs = 2, perPack = 5, extraPieces = 7).quantityText(),
+        )
+        // extraPieces = null — как раньше, остаток от деления: 17 % 5 = 2
+        assertEquals(
+            "2 уп × 5 + 2 = 17 шт",
+            Row(date = LocalDate.of(2026, 11, 1), fio = "Т", drugName = "Т", pieces = 17, packs = 2, perPack = 5).quantityText(),
+        )
+    }
 }

@@ -232,6 +232,18 @@ class Repo(
         }
     }
 
+    // ── Анализы ───────────────────────────────────────────────────────────────
+
+    /** Удаление записи анализа — с tombstone для дельта-копий (§9.8). */
+    suspend fun deleteAnalysisRecord(id: Long) {
+        coreDao.deleteAnalysisRecord(analysisRecordDao, id)
+    }
+
+    /** Уборка назначений-сирот от старых версий — при старте приложения (см. CoreDao.deleteOrphanPrescriptions). */
+    suspend fun deleteOrphanPrescriptions() {
+        coreDao.deleteOrphanPrescriptions(patientDao, prescriptionDao, normDao, issueDao)
+    }
+
     // ── Копирование назначений (п. 5.9) ──────────────────────────────────────
 
     /** Копирует назначения пациента-источника: препараты общие, validFrom = сегодня, выдачи не копируются. */
@@ -258,8 +270,8 @@ class Repo(
                 }
             }
             if (copied.isEmpty()) {
-                // назначение без норм не копируем — норма обязательна
-                prescriptionDao.delete(newId)
+                // назначение без норм не копируем — норма обязательна; удаляем каскадом с tombstones (§9.8)
+                coreDao.deletePrescriptionCascade(prescriptionDao, normDao, issueDao, newId)
             } else {
                 normDao.insertAll(copied)
             }

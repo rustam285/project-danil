@@ -376,11 +376,6 @@ class BackupManager(private val container: AppContainer, private val context: Co
                     ru.danil.medtracker.data.db.AnalysisSeed.seed(db.openHelper.writableDatabase)
                 }
             }
-            // Фото: очистить и восстановить
-            PhotoStore.dir(context).listFiles()?.forEach { it.delete() }
-            for ((name, bytes) in photos) {
-                java.io.File(PhotoStore.dir(context), name).writeBytes(bytes)
-            }
         }
         // Переносимые настройки (Ф5.3): отсутствующий блок = значения по умолчанию
         val restored = merged.settings ?: BackupSettings()
@@ -394,7 +389,17 @@ class BackupManager(private val container: AppContainer, private val context: Co
             setLargeFont(restored.largeFont)
             setShowTabLabels(restored.showTabLabels)
         }
+        // маркеры цепочки ставим сразу после базы: быстрые копии должны строиться уже поверх восстановленной
         settings.markFullBackup(full.manifest.fullId, full.manifest.createdAt)
+        // Фото — последними, атомарной заменой каталога (п. 9.9): при сбое база и настройки уже восстановлены,
+        // а прежние фото остаются на месте (где именно — скажет сообщение PhotoRestore)
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                PhotoRestore.replace(PhotoStore.dir(context), photos)
+            }
+        } catch (e: Exception) {
+            throw BackupException("База и настройки восстановлены, но фото восстановить не удалось (${e.message})")
+        }
         // Будильники перепланируются под восстановленное время (Ф5.3.5, Ф3.7 п.6)
         runCatching {
             val s = settings.current()

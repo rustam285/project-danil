@@ -1,6 +1,7 @@
 package ru.danil.medtracker.docx
 
 import ru.danil.medtracker.calc.CalcService
+import ru.danil.medtracker.calc.PieceKind
 import ru.danil.medtracker.calc.Rational
 import ru.danil.medtracker.calc.SupplyEngine
 import ru.danil.medtracker.data.db.Drug
@@ -64,13 +65,17 @@ object SummaryDoc {
                 .maxByOrNull { it.validFrom } ?: continue
             val row = rows.getOrPut(drug.name) { Row(drug) }
 
-            // Требуется на период (п. 8.3)
+            // Требуется на период (п. 8.3). Для «шт в год» движок делит на длину года от
+            // validFrom записи — передаём копию с началом периода, чтобы год периода
+            // (високосный/невисокосный) брался от года самого периода.
             val recs = CalcService.normRecs(listOf(norm))
             val normRec = recs.first()
+            val recForPeriod =
+                if (normRec.pieceKind == PieceKind.PER_YEAR) normRec.copy(validFrom = periodStart) else normRec
             row.required += if (normRec.meAmount != null && !normRec.hasPiecePart() && drug.mePerPiece() != null) {
                 SupplyEngine.meRequirementForPeriod(normRec.meAmount!!, drug.mePerPiece()!!, days)
             } else {
-                SupplyEngine.requirementForPeriod(normRec, days)
+                SupplyEngine.requirementForPeriod(recForPeriod, days)
             }
 
             // Осталось на начало периода (п. 4.2.7)
@@ -124,7 +129,8 @@ object SummaryDoc {
                 listOf(
                     listOf(DocxBuilder.Run("${idx + 1}")),
                     listOf(DocxBuilder.Run(drug.name + ", " + CalcService.drugForm(drug))),
-                    listOf(DocxBuilder.Run(fmtPieces(row.required))),
+                    // «Требуется» — с тем же округлением вверх, что и «Докупить» (v1.4.2)
+                    listOf(DocxBuilder.Run(fmtPieces(Rational.of(requiredCeil)))),
                     listOf(DocxBuilder.Run("$remainderFloor шт")),
                     listOf(DocxBuilder.Run(fmtBuy())),
                     listOf(DocxBuilder.Run(
@@ -135,7 +141,7 @@ object SummaryDoc {
             )
         }
         b.table(DocxBuilder.Table(tableRows, header = true))
-        b.para("Документ сформирован ${Dates.formatRu(LocalDate.now())}.")
+        b.para("Документ сформирован ${Dates.formatRu(Dates.today())}.")
         return b.build()
     }
 

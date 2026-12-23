@@ -372,7 +372,7 @@ fun PrescriptionScreen(
                 items(state.rxs.size) { idx ->
                     val rx = state.rxs[idx]
                     val until = CalcService.rxValidUntil(rx.issueDate, rx.validDays, rx.validUntil)
-                    val expired = rx.status == "ISSUED" && until?.isBefore(LocalDate.now()) == true
+                    val expired = rx.status == "ISSUED" && until?.isBefore(Dates.today()) == true
                     Card(
                         Modifier
                             .fillMaxWidth()

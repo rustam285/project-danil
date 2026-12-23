@@ -117,7 +117,7 @@ class AnalysesViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun deleteRecord(id: Long) {
-        viewModelScope.launch { repo.analysisRecordDao.delete(id) }
+        viewModelScope.launch { repo.deleteAnalysisRecord(id) }
     }
 
     fun saveType(existing: AnalysisType?, name: String, unit: String?, periodMonths: Int) {

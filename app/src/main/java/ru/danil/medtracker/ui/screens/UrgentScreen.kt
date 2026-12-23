@@ -61,7 +61,7 @@ class UrgentViewModel(container: AppContainer) : ViewModel() {
     val state = run {
         val dbFlow = combine(
             repo.patientDao.observeActive(),
-            repo.prescriptionDao.observeAllActive(),
+            repo.prescriptionDao.observeAll(), // все, с архивными: по рецепту проверяется резервность назначения
             repo.normDao.observeAll(),
         ) { p, pr, n -> Triple(p, pr, n) }
         val calcFlow = combine(

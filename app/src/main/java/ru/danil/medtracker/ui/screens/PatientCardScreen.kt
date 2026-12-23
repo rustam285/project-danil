@@ -63,7 +63,6 @@ import ru.danil.medtracker.ui.LabeledRow
 import ru.danil.medtracker.ui.SupplyBadge
 import ru.danil.medtracker.ui.appViewModel
 import ru.danil.medtracker.util.Dates
-import java.time.LocalDate
 
 class PatientCardViewModel(private val container: AppContainer) : ViewModel() {
     private val repo = container.repo
@@ -397,7 +396,7 @@ fun PatientCardScreen(
                                     )
                                 }
                             }
-                            val due = ru.danil.medtracker.data.AnalysisLogic.statusFor(state.analysisRecords, t, java.time.LocalDate.now())
+                            val due = ru.danil.medtracker.data.AnalysisLogic.statusFor(state.analysisRecords, t, Dates.today())
                             val (label, color) = when (due) {
                                 is ru.danil.medtracker.data.AnalysisDue.NoData -> "нет данных" to MaterialTheme.colorScheme.onSurfaceVariant
                                 is ru.danil.medtracker.data.AnalysisDue.Due ->
@@ -424,7 +423,7 @@ fun PatientCardScreen(
                 items(state.rxs.size) { idx ->
                     val rx = state.rxs[idx]
                     val until = CalcService.rxValidUntil(rx.issueDate, rx.validDays, rx.validUntil)
-                    val expired = rx.status == "ISSUED" && until?.isBefore(LocalDate.now()) == true
+                    val expired = rx.status == "ISSUED" && until?.isBefore(Dates.today()) == true
                     Card(
                         Modifier
                             .fillMaxWidth()
@@ -633,7 +632,7 @@ private fun PrescriptionRow(
                     TextButton(onClick = { onToggleWaiting(v.prescription.id, false) }) { Text("Снять") }
                 }
             } else if (onToggleWaiting != null && v.issues.isNotEmpty() &&
-                v.coveredUntil?.isBefore(java.time.LocalDate.now()) == true
+                v.coveredUntil?.isBefore(Dates.today()) == true
             ) {
                 // закончившийся резервный препарат можно пометить «нет на складе» (Ф2.6)
                 TextButton(onClick = { onToggleWaiting(v.prescription.id, true) }) { Text("В ожидании поступления") }

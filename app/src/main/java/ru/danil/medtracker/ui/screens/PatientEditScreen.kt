@@ -207,10 +207,10 @@ fun PatientEditScreen(
             }
             Row {
                 TextButton(onClick = {
-                    benefits = benefits + Benefit("regional", Dates.toEpochDay(LocalDate.now()))
+                    benefits = benefits + Benefit("regional", Dates.toEpochDay(Dates.today()))
                 }) { Text("+ Региональная") }
                 TextButton(onClick = {
-                    benefits = benefits + Benefit("federal", Dates.toEpochDay(LocalDate.now()))
+                    benefits = benefits + Benefit("federal", Dates.toEpochDay(Dates.today()))
                 }) { Text("+ Федеральная") }
             }
 
