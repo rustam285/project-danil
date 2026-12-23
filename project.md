@@ -22,10 +22,12 @@ Android-приложение **Med Tracker** ( `ru.danil.medtracker`, minSdk 26 
 ## 3. Окружение на этой машине (Windows, Git Bash)
 
 - Проект: `E:\Danil\MedTracker`. Рабочие материалы заказчика (НЕ в репозиторий): `E:\Danil\Материалы`.
+- **Всё тяжёлое живёт на `E:\Android`, на диск `C:` ничего не ставить (места мало).** Переменные пользователя: `ANDROID_HOME=E:\Android\Sdk`, `GRADLE_USER_HOME=E:\Android\gradle`; для сессий, начатых до их установки, те же `export` продублированы в `~/.bash_env`.
 - JDK 22 (Temurin), Gradle 8.10.2 (`C:\gradle\gradle-8.10.2\bin`), wrapper сгенерирован — в проекте есть `gradlew`.
-- Android SDK: `C:\Users\kamir\AppData\Local\Android\Sdk` (platforms;android-35, build-tools;34.0.0). `local.properties` указывает туда — **путь только с прямыми слэшами**, в `.properties` обратные ломаются.
+- Android SDK: `E:\Android\Sdk` (cmdline-tools, platform-tools, platforms;android-35, build-tools;34.0.0 и 35.0.0, emulator, system-images;android-35;google_apis;x86_64). `local.properties` указывает туда — **путь только с прямыми слэшами**, в `.properties` обратные ломаются.
+- Эмулятор: AVD `medtracker_api35` в `E:\Android\avd` (~3,6 ГБ), создаётся `E:\Android\tools\avd-create.cmd [device]`; запуск headless и установка пакетов SDK — см. §7.
 - Keystore: `E:\Danil\keystore\release.keystore`, alias `medtracker`, пароли — в `E:\Danil\MedTracker\keystore.properties` (gitignored).
-- Сборка/тесты: `./gradlew :app:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleRelease`. Перед пушем тесты должны быть зелёные.
+- Сборка/тесты: `./gradlew :app:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleRelease`. Перед пушем тесты должны быть зелёные — и задача в логе должна быть **без** `UP-TO-DATE`/`FROM-CACHE`, иначе цифры берутся из старых отчётов в `app/build` (см. §7).
 
 ## 4. Стек и карта кода
 
@@ -42,6 +44,7 @@ app/src/main/java/ru/danil/medtracker/
 │   ├── db/ (Entities.kt, Daos.kt, AppDatabase.kt)   # 9 таблиц, schemaVersion=3; схемы в app/schemas (exportSchema=true)
 │   ├── Repo.kt                    # операции + UI-модели (PrescriptionView, PatientListItem, UrgentItem)
 │   ├── UrgentList.kt              # чистая логика вкладки «Срочное» (резервные исключены, Ф2)
+│   ├── PatientList.kt             # чистая логика вкладки «Пациенты» (резерв не влияет на дату, Ф1.4.1)
 │   ├── SettingsStore.kt           # DataStore: уведомления, пороги, время сводки/анализов, каталог копий, lastFullId
 │   └── AppContainer.kt            # ручной DI
 ├── ui/
@@ -120,6 +123,19 @@ app/src/main/java/ru/danil/medtracker/
 
 **Ждёт проверки заказчиком на устройстве:** v1.4.0 — весь скан-поток Ф13 на реальных бланках (распознавание новых полей, диалог сверки, выдача упаковками/штуками, дубли, отсрочка, просроченные), «Отменить выдачу», создание назначения на месте, старый путь «Сохранить рецепт» → «Выдать» с предвыбранным рецептом; ранее — v1.3.0 (быстрая выдача, предпросмотр, документы Word, напоминание о копии, крупный шрифт/скрытие подписей), скан-поток «Рецепт», доставка уведомлений на Xiaomi/HyperOS (автозапуск).
 
+## 6в. v1.4.1 «Резервные схемы на главном экране»
+
+ТЗ `docs/ТЗ_1.4.1_резерв_на_главном_экране.md`. Аудит 1.4.0 нашёл, что бейдж «обеспечен до» и сортировка на вкладке «Пациенты» учитывали резервные схемы (на данных заказчика — у трёх пациентов из девяти, в двух случаях давно истёкшая дата). Без миграции БД (schemaVersion=3):
+
+- Построение списка вынесено из `PatientsViewModel` в чистый `data/PatientList.kt`: резервные назначения (`isReserve`) не участвуют в дате — ни в бейдже, ни в сортировке (Ф1.4.1-1). `PatientsViewModel` остаётся обёрткой: те же combine-потоки, `Dispatchers.Default`, вызов `PatientList.build`.
+- Пациент только с резервными схемами, по которым были выдачи, — новое состояние `PatientListItem.reserveOnly`, подсказка «только резервные» без даты; в сортировке уходит в конец (Ф1.4.1-2). Резерв без выдач — по-прежнему «выдач нет».
+- Попутно (обязательный сценарий §3.6 ТЗ; в §2.1 п. 5 ТЗ это состояние ошибочно названо «как сейчас»): в 1.4.0 состояние «запас > 5 лет» в списке было недостижимо — `mapNotNull` терял «бесконечную» дату вместе с пропущенными назначениями, и такой пациент показывал «выдач нет». В `PatientList` результаты расчёта собираются как `SupplyResult`, даты извлекаются отдельно. В карточке пациента и на экране назначения ошибки не было.
+- Решения на стыках: `reserveOnly` не зависит от `noCalc`; `build` не фильтрует архивных сам (источник — `observeActive()`, контракт закреплён тестом); неиспользуемый `settings` из расчёта убран, структура combine-потоков прежняя.
+- Не тронуто (Ф1.4.1-4): `SupplyEngine`, `CalcService`, DAO, `UrgentList`, `DailyEvents`, документы, карточка пациента.
+- Тесты: юнит 151 (было 135: +16 `PatientListTest` — все 8 сценариев §3 ТЗ и границы: noCalc, препарат не найден, несколько пациентов). Смоук на эмуляторе api35 по чек-листу §5 ТЗ на вымышленных данных (5 пациентов): бейдж только по обычным схемам, «только резервные», «выдач нет», «запас > 5 лет», сортировка; карточка и «Срочное» без изменений; 0 FATAL.
+
+**Ждёт проверки заказчиком на устройстве:** v1.4.1 — главный экран на реальных данных (чек-лист §5 ТЗ), ранее — v1.4.0 (см. 6б).
+
 ## 7. Грабли, на которые уже наступали
 
 - **Tesseract4Android**: артефакт только на JitPack — `com.github.adaptech-cz.Tesseract4Android:tesseract4android:4.7.0` (репозиторий в `settings.gradle.kts`), а классы живут в пакете **`com.googlecode.tesseract.android`**, не `cz.adaptech`.
@@ -137,6 +153,10 @@ app/src/main/java/ru/danil/medtracker/
 - **adb в Git Bash (Windows)**: MSYS конвертирует аргументы вида `/sdcard/...` в виндовые пути (`D:/Git/sdcard/...`) — `adb push` «успешно» кладёт файл непонятно куда. Всегда `export MSYS_NO_PATHCONV=1` перед командами с device-путями.
 - **Эмуляторы для проверки нативного кода**: `sdkmanager "system-images;android-35;google_apis;x86_64"` (обычный 4КБ) и `"system-images;android-35;google_apis_ps16k;x86_64"` (16КБ); эмулятор не поднимается без `-no-window -gpu swiftshader_indirect` на безмониторных сессиях. Инструментальные тесты: `./gradlew :app:connectedDebugAndroidTest` (AVD должен быть запущен).
 - **Room**: `MigrationTestHelper` требует схемы как assets androidTest (`sourceSets { androidTest.assets.srcDir("schemas") }`) и `room-testing`; колбэк `onCreate` срабатывает только у БД, построенной с этим колбэком (для теста «с нуля» — своя фабрика `buildForTest`, а не голый `Room.databaseBuilder`); у собранной БД `allowMainThreadQueries` — это свойство-Boolean, его нельзя вызвать как функцию (применяется на билдере до `build()`).
+- **Android SDK на E: и новые cmdline-tools (2026+)**: `sdkmanager.bat` — переходник на «Android CLI», и батник режет `;` в именах пакетов. Пакеты ставить напрямую: `E:/Android/Sdk/cmdline-tools/latest/bin/android.exe sdk --sdk='E:\Android\Sdk' install 'platforms;android-35'` (Git Bash). CLI при первом запуске распаковывает ~260 МБ в `$ANDROID_USER_HOME/cli`, а без переменной — в `C:\Users\kamir\.android\cli`: перед вызовом всегда `export ANDROID_USER_HOME='E:\Android\android-user'`. Команды `avd` в нём нет — AVD создаёт `avdmanager.bat` через обёртку `E:\Android\tools\avd-create.cmd` (кавычки внутри cmd-файла), с `ANDROID_AVD_HOME='E:\Android\avd'`. Headless-запуск: `ANDROID_AVD_HOME='E:\Android\avd' /e/Android/Sdk/emulator/emulator.exe -avd medtracker_api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot` (грузится ~45 с, WHPX; нужен `ANDROID_HOME`).
+- **Засев данных для смоука**: на образе google_apis есть `adb root` и `/system/bin/sqlite3`; база — `databases/medtracker.db` (WAL). SQL генерировать в UTF-8 (в Python `sys.stdout.reconfigure(encoding='utf-8')`: режим `-I` игнорирует `PYTHONIOENCODING`, иначе файл выходит в cp1251 и ФИО в приложении искажаются), выполнять при остановленном приложении, затем `chown -R` на uid приложения. Тексты экрана читать через `uiautomator dump` (Compose отдаёт тексты в accessibility-дерево), скриншот — `adb exec-out screencap -p`. Пути хоста при `MSYS_NO_PATHCONV=1` — в Windows-форме.
+- **Gradle UP-TO-DATE**: после переноса SDK/кэша задача `testDebugUnitTest` может не выполниться, а отчёты в `app/build/test-results` останутся старыми — цифры из них выглядят как свежий прогон. Сверять строку `> Task :app:testDebugUnitTest` (без суффиксов) и время XML.
+- **`grep` в ZCode — обёртка над `ugrep`**: шаблон с `$'\r$'` матчит любую строку (ложное «в файле CRLF»). Переводы строк считать так: `tr -cd '\r' < файл | wc -c`.
 
 ## 8. Как делать правки (порядок)
 

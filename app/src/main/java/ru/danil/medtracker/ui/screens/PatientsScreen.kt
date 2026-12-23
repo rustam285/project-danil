@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import ru.danil.medtracker.calc.CalcService
 import ru.danil.medtracker.calc.Level
 import ru.danil.medtracker.data.AppContainer
+import ru.danil.medtracker.data.PatientList
 import ru.danil.medtracker.data.PatientListItem
 import ru.danil.medtracker.ui.EmptyState
 import ru.danil.medtracker.ui.SupplyBadge
@@ -62,7 +63,7 @@ class PatientsViewModel(container: AppContainer) : ViewModel() {
         .map { it.drugThresholdDays }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 7)
 
-    /** Список с ближайшими датами; пересчитывается при любом изменении данных (п. 11.2). */
+    /** Список с ближайшими датами (только по обычным назначениям, Ф1.4.1-1); пересчитывается при любом изменении данных (п. 11.2). */
     val items = run {
         val dbFlow = combine(
             repo.patientDao.observeActive(),
@@ -76,51 +77,11 @@ class PatientsViewModel(container: AppContainer) : ViewModel() {
         ) { i, d, s -> Triple(i, d, s) }
         combine(dbFlow, calcFlow) { db, calc ->
             val (patients, prescriptions, norms) = db
-            val (issues, drugs, settings) = calc
+            val (issues, drugs, _) = calc
             kotlinx.coroutines.withContext(Dispatchers.Default) {
-                buildList(patients, prescriptions, norms, issues, drugs, settings, Dates.today())
+                PatientList.build(patients, prescriptions, norms, issues, drugs, Dates.today())
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    }
-
-    private fun buildList(
-        patients: List<ru.danil.medtracker.data.db.Patient>,
-        prescriptions: List<ru.danil.medtracker.data.db.Prescription>,
-        norms: List<ru.danil.medtracker.data.db.Norm>,
-        issues: List<ru.danil.medtracker.data.db.Issue>,
-        drugs: List<ru.danil.medtracker.data.db.Drug>,
-        @Suppress("UNUSED_PARAMETER") settings: ru.danil.medtracker.data.AppSettings,
-        today: LocalDate,
-    ): List<PatientListItem> {
-        val drugById = drugs.associateBy { it.id }
-        val normsByP = norms.groupBy { it.prescriptionId }
-        val issuesByP = issues.groupBy { it.prescriptionId }
-        return patients.map { p ->
-            val active = prescriptions.filter { it.patientId == p.id }
-            if (active.isEmpty()) {
-                return@map PatientListItem(p, null, false, noPrescriptions = true)
-            }
-            // назначения с расчётом срока (без noCalc)
-            val covered = active.mapNotNull { pr ->
-                val drug = drugById[pr.drugId] ?: return@mapNotNull null
-                val ns = normsByP[pr.id].orEmpty()
-                if (CalcService.isNoCalc(ns, today)) return@mapNotNull null
-                val issues = issuesByP[pr.id].orEmpty()
-                if (issues.isEmpty()) return@mapNotNull null // выдач не было
-                CalcService.supplyFor(issues, ns, drug).coveredUntil()
-            }
-            if (covered.isEmpty()) {
-                // назначения есть, но выдач ещё не было (замечание №5)
-                return@map PatientListItem(p, null, false, noIssues = true)
-            }
-            val dated = covered.mapNotNull { it }
-            PatientListItem(
-                patient = p,
-                nearestUntil = dated.minOrNull(),
-                // выдачи есть, дат нет ⇒ все «запас > 5 лет»
-                unlimitedOnly = dated.isEmpty(),
-            )
-        }
     }
 }
 
@@ -228,6 +189,8 @@ private fun PatientRow(item: PatientListItem, threshold: Int, onClick: () -> Uni
             }
             when {
                 item.noPrescriptions -> GrayHint("нет назначений")
+                // только резервные схемы: дату резерва на главном экране не показываем (Ф1.4.1-2)
+                item.reserveOnly -> GrayHint("только резервные")
                 item.noIssues -> GrayHint("выдач нет")
                 item.unlimitedOnly -> Text(
                     "запас > 5 лет",

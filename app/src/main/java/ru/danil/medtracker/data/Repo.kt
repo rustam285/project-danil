@@ -32,13 +32,15 @@ data class PrescriptionView(
 /** UI-модель пациента с агрегатами для списка (п. 5.1). */
 data class PatientListItem(
     val patient: Patient,
-    /** Ближайшая дата «обеспечен до» по активным назначениям с расчётом срока */
+    /** Ближайшая дата «обеспечен до» по активным не-резервным назначениям с расчётом срока (Ф1.4.1-1) */
     val nearestUntil: LocalDate?,
     val unlimitedOnly: Boolean,
     /** активных назначений нет вообще */
     val noPrescriptions: Boolean = false,
     /** назначения есть, выдач ещё не было (замечание №5) */
     val noIssues: Boolean = false,
+    /** есть только резервные схемы с выдачами — дату резерва не показываем (Ф1.4.1-2) */
+    val reserveOnly: Boolean = false,
 )
 
 /** Строка вкладки «Срочное» (п. 5.2). */
